@@ -1,0 +1,56 @@
+{
+  "name": "dsh-task-float",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Always-on-top task progress window for DeepSeek Harness on Windows desktop.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OnlyFlashEobard/dsh-task-float.git"
+  },
+  "homepage": "https://github.com/OnlyFlashEobard/dsh-task-float#readme",
+  "bugs": {
+    "url": "https://github.com/OnlyFlashEobard/dsh-task-float/issues"
+  },
+  "type": "module",
+  "engines": {
+    "dsh": "^0.3.0-rc.4",
+    "node": ">=22"
+  },
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "native",
+    "locale",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node test/run-all.mjs"
+  }
+}

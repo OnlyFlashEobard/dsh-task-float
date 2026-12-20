@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Task float",
+    "description": "Keep a DeepSeek Harness task's progress visible above other apps in an always-on-top native window while DSH is minimized or covered. Open it from Task float at the sidebar footer or from a session header button; a header button says Shown here only when the window actually shows that task. The float shows the title, state, current phase and tool, checklist progress, latest output, and elapsed time, and summarizes other tasks that need approval, need an answer, failed, ended with open items, completed, or are running. Auto mode picks tasks that need attention first. It remembers position and fold state across reopens and clamps them back into a visible work area, and it reports readable startup or crash reasons with one-click retry. Windows desktop only. Read-only: approvals and answers still happen in DSH. Ordinary sessions only; subagents are not listed separately. Closing the float or disabling the plugin never stops tasks."
+  }
+}
