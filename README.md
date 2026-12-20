@@ -2,6 +2,16 @@
 
 给 DeepSeek Harness 加一个置顶的 Windows 原生小窗：把 DSH 最小化、切到抖音或做别的事时，仍能看见任务是在思考、调用工具、等你确认/回答，还是已经完成或出错。它只观察进度，不会停任务、确认权限或替你回答问题。
 
+## 安装
+
+在 DeepSeek Harness 的插件管理器中安装这个仓库地址：
+
+```text
+https://github.com/OnlyFlashEobard/dsh-task-float
+```
+
+安装后重新加载插件并点击侧栏底部的 **任务悬浮窗** 即可。Windows 10/11 自带运行所需的 .NET Framework 4.x，仓库已包含编译好的原生 helper，无需安装 Node 依赖或额外构建。
+
 ## 使用
 
 1. 在 DSH 侧栏底部点击 **任务悬浮窗**。也可以在任意会话标题栏点击 **任务悬浮窗**，让小窗优先显示这个会话。
