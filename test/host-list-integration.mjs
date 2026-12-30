@@ -117,7 +117,7 @@ function pass(name) {
 const baseline = new Set(helperPids());
 let ok = true;
 try {
-  apply(ctx, { preferencesPath, helperPath }); // default mode: list
+  apply(ctx, { preferencesPath, helperPath }); // single-window list (only window kind)
 
   const now = Date.now();
   for (const id of ['a', 'b']) {
@@ -128,15 +128,14 @@ try {
   }
 
   let res = await call({ action: 'status', locale: 'zh' });
-  if (res.body.value.mode !== 'list') throw new Error(`default mode is not list: ${JSON.stringify(res.body.value)}`);
-  if (res.body.value.windowCount !== 0 || res.body.value.runningTaskCount !== 2) throw new Error(`unexpected initial status: ${JSON.stringify(res.body.value)}`);
+  if (res.body.value.overlayRunning !== false || res.body.value.runningTaskCount !== 2) throw new Error(`unexpected initial status: ${JSON.stringify(res.body.value)}`);
   if (!Array.isArray(res.body.value.selectedSessions) || res.body.value.selectedSessions.length !== 0) {
     throw new Error(`a fresh profile must start with nothing selected: ${JSON.stringify(res.body.value)}`);
   }
 
   res = await call({ action: 'launch', focusId: null, locale: 'zh' });
   if (res.status !== 200 || res.body.ok !== true) throw new Error(`sidebar list launch failed: ${JSON.stringify(res)}`);
-  if (res.body.value.windowCount !== 1 || !res.body.value.windows[0].running) throw new Error(`expected one running list window: ${JSON.stringify(res.body.value)}`);
+  if (res.body.value.overlayRunning !== true) throw new Error(`expected one running list window: ${JSON.stringify(res.body.value)}`);
   const pidsAfterOpen = helperPids().filter(pid => !baseline.has(pid));
   if (pidsAfterOpen.length !== 1) throw new Error(`expected exactly one helper process, got ${pidsAfterOpen.join(',')}`);
   const helperPid = pidsAfterOpen[0];
@@ -170,7 +169,7 @@ try {
 
   // Older clients still send launch(focusId): list mode treats that as "select".
   res = await call({ action: 'launch', focusId: 'a', locale: 'zh' });
-  if (!res.body.value.selectedSessions.includes('a') || res.body.value.windowCount !== 1) {
+  if (!res.body.value.selectedSessions.includes('a') || res.body.value.overlayRunning !== true) {
     throw new Error(`legacy launch(focusId) did not add a to the same list: ${JSON.stringify(res.body.value)}`);
   }
   await waitForHeight(helperPid, 160);
@@ -180,13 +179,9 @@ try {
   if (res.status !== 404 || res.body.error?.code !== 'unknown-session') throw new Error(`unknown toggle was not rejected: ${JSON.stringify(res)}`);
   pass('unknown sessions cannot be toggled');
 
-  res = await call({ action: 'arrange', locale: 'zh' });
-  if (res.status !== 200 || res.body.value.windowCount !== 1) throw new Error(`arrange should be a no-op in list mode: ${JSON.stringify(res)}`);
-  pass('arrange is a no-op: there is only one window in list mode');
-
   emit('agent/disposed', { agent: agents.get('b') });
   res = await call({ action: 'status', locale: 'zh' });
-  if (res.body.value.windowCount !== 1 || !res.body.value.windows[0].running) throw new Error('list window stopped when one task was disposed');
+  if (res.body.value.overlayRunning !== true) throw new Error('list window stopped when one task was disposed');
   await waitForHeight(helperPid, 104);
   if (helperPids().filter(pid => !baseline.has(pid)).length !== 1) throw new Error('disposing a session restarted or duplicated the helper');
   pass('disposing a selected session drops its row while the list window and stored selection remain');

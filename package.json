@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-float",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Always-on-top task progress window for DeepSeek Harness on Windows desktop.",
   "keywords": [
@@ -51,8 +51,8 @@
     "catalog": {
       "category": "ui",
       "summary": {
-        "en": "Task float overlay for DeepSeek Harness: an always-on-top Windows window showing task progress, tool calls, pending confirmations, completion and errors, with multi-task badges and position memory.",
-        "zh": "Windows 桌面任务悬浮窗：置顶显示 DSH 任务的思考、工具调用、待确认/待回答、完成与出错状态，汇总多任务提醒，可拖动、折叠并记忆位置。"
+        "en": "Windows always-on-top task list for DeepSeek Harness: one compact window showing the sessions you select from session headers, with per-row status, phase, progress and elapsed time.",
+        "zh": "Windows 桌面任务悬浮窗：一个置顶小窗用任务列表显示你在会话标题栏勾选的会话，逐行呈现状态、当前阶段、进度与耗时，可折叠并记忆位置。"
       },
       "capabilities": ["agents", "connection", "fs", "childProcess"]
     },
