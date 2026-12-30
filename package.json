@@ -1,8 +1,16 @@
 {
   "name": "dsh-task-float",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Always-on-top task progress window for DeepSeek Harness on Windows desktop.",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "overlay",
+    "task-management",
+    "windows",
+    "winforms"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -39,6 +47,14 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "catalog": {
+      "category": "ui",
+      "summary": {
+        "en": "Task float overlay for DeepSeek Harness: an always-on-top Windows window showing task progress, tool calls, pending confirmations, completion and errors, with multi-task badges and position memory.",
+        "zh": "Windows 桌面任务悬浮窗：置顶显示 DSH 任务的思考、工具调用、待确认/待回答、完成与出错状态，汇总多任务提醒，可拖动、折叠并记忆位置。"
+      },
+      "capabilities": ["agents", "connection", "fs", "childProcess"]
     },
     "client": {
       "platform": "web",

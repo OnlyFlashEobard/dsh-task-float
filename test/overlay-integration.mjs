@@ -91,11 +91,22 @@ function payload(title, now = Date.now()) {
 }
 
 function readPrefs() {
-  return JSON.parse(fs.readFileSync(preferencesPath, 'utf8'));
+  const raw = JSON.parse(fs.readFileSync(preferencesPath, 'utf8'));
+  // Version 2 stores each window under `windows.<key>`; this single-window
+  // integration check drives the `follow` window.
+  return raw.windows && raw.windows.follow ? raw.windows.follow : raw;
 }
 
+// windows-window-tool.ps1 is DPI-unaware and reports virtualized (logical)
+// pixels; the helper's ready message reports physical pixels at its DPI
+// scale. Window bounds and click coordinates below stay in the tool's
+// logical space (440 x 166 at any scale), while ready geometry is checked
+// against the reported scale.
+const expandedHeight = 166;
+const collapsedHeight = 46;
+
 function foldClickY(info) {
-  return info.height <= 46 ? Math.round(info.height / 2) : 20;
+  return info.height <= collapsedHeight ? Math.round(info.height / 2) : 20;
 }
 
 function foldClickX(info) {
@@ -103,6 +114,10 @@ function foldClickX(info) {
 }
 
 let supervisor;
+let dpiScale = 1;
+function toLogical(physical) {
+  return Math.round(physical / dpiScale);
+}
 const checks = [];
 function pass(name) {
   checks.push(name);
@@ -125,26 +140,34 @@ try {
 
   let result = await supervisor.start(payload('真实悬浮窗集成测试'));
   if (!result.ok) throw new Error(`First start failed: ${result.message}`);
+  if (!result.workArea || typeof result.scale !== 'number' || result.scale <= 0) {
+    throw new Error(`Ready message did not report screen geometry: ${JSON.stringify(result)}`);
+  }
+  dpiScale = result.scale;
+  const scale = dpiScale;
+  if (result.width !== Math.round(440 * scale) || result.height !== Math.round(166 * scale)) {
+    throw new Error(`Ready geometry does not match the reported DPI scale: ${JSON.stringify(result)}`);
+  }
   let pid = supervisor.getHelperPid();
   let info = windowInfo(pid);
   if (!info.found) throw new Error('Helper window is not visible after ready handshake');
   if (!info.topmost) throw new Error('Helper window is not topmost');
-  if (info.width !== 440 || info.height !== 166) throw new Error(`Unexpected initial bounds: ${info.width}x${info.height}`);
+  if (info.width !== 440 || info.height !== expandedHeight) throw new Error(`Unexpected initial bounds: ${info.width}x${info.height}`);
   pass('ready handshake + visible topmost window');
 
   const foldX = foldClickX(info);
   let foldY = foldClickY(info);
   tool('click', pid, [foldX, foldY]);
-  await waitFor(() => windowInfo(pid).height === 46, 1500, 'collapse height');
+  await waitFor(() => windowInfo(pid).height === collapsedHeight, 1500, 'collapse height');
   await waitFor(() => fs.existsSync(preferencesPath), 1500, 'preferences after collapse');
   let prefs = readPrefs();
   if (prefs.collapsed !== true) throw new Error('Collapse was not persisted');
   info = windowInfo(pid);
-  if (info.x !== prefs.x || info.y !== prefs.y) throw new Error('Collapse preferences did not match window');
+  if (info.x !== toLogical(prefs.x) || info.y !== toLogical(prefs.y)) throw new Error('Collapse preferences did not match window');
   pass('fold state and position persisted on collapse');
 
   tool('click', pid, [foldClickX(info), foldClickY(info)]);
-  await waitFor(() => windowInfo(pid).height === 166, 1500, 'expand height');
+  await waitFor(() => windowInfo(pid).height === expandedHeight, 1500, 'expand height');
   info = windowInfo(pid);
 
   const targetX = info.x - 140;
@@ -153,7 +176,7 @@ try {
   await waitFor(() => {
     try {
       const current = readPrefs();
-      return current.x === targetX && current.y === targetY;
+      return Math.abs(current.x - targetX * dpiScale) <= 1 && Math.abs(current.y - targetY * dpiScale) <= 1;
     } catch {
       return false;
     }
@@ -164,7 +187,7 @@ try {
   if (moved.x !== targetX || moved.y !== targetY) {
     throw new Error(`Window move did not apply as expected: ${info.x},${info.y} -> ${moved.x},${moved.y}`);
   }
-  if (prefs.x !== moved.x || prefs.y !== moved.y || prefs.collapsed !== false) {
+  if (Math.abs(prefs.x - moved.x * dpiScale) > 1 || Math.abs(prefs.y - moved.y * dpiScale) > 1 || prefs.collapsed !== false) {
     throw new Error('Drag position was not persisted');
   }
   pass('moving the window persists its new position (same debounce path as drag release)');
@@ -179,8 +202,8 @@ try {
   if (!result.ok) throw new Error(`Restart after user close failed: ${result.message}`);
   pid = supervisor.getHelperPid();
   info = windowInfo(pid);
-  if (info.x !== saved.x || info.y !== saved.y || info.height !== 166) {
-    throw new Error(`Restored bounds differ: wanted ${saved.x},${saved.y},166 got ${info.x},${info.y},${info.height}`);
+  if (Math.abs(info.x - saved.x / dpiScale) > 1 || Math.abs(info.y - saved.y / dpiScale) > 1 || info.height !== expandedHeight) {
+    throw new Error(`Restored bounds differ: wanted ${saved.x},${saved.y},${expandedHeight} got ${info.x},${info.y},${info.height}`);
   }
   pass('reopen restores the saved position and expanded state');
 
@@ -192,7 +215,7 @@ try {
   if (!result.ok) throw new Error(`Start with off-screen prefs failed: ${result.message}`);
   pid = supervisor.getHelperPid();
   info = windowInfo(pid);
-  if (info.height !== 46) throw new Error(`Collapsed preference was not restored (height ${info.height})`);
+  if (info.height !== collapsedHeight) throw new Error(`Collapsed preference was not restored (height ${info.height})`);
   if (info.x < info.left || info.y < info.top || info.x + info.width > info.right || info.y + info.height > info.bottom) {
     throw new Error(`Off-screen preference was not clamped: ${JSON.stringify(info)}`);
   }

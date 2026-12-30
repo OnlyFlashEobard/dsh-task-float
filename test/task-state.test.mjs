@@ -4,6 +4,7 @@ import {
   applyAgentStatus,
   applyStreamFrame,
   applyTaskEvent,
+  buildListState,
   buildOverlayState,
   buildStatusValue,
   createTaskRecord,
@@ -132,6 +133,89 @@ test('selection prefers the requested session and counts other running tasks', (
 
   payload = buildOverlayState({ records, focusId: null, now: 3000 });
   assert.equal(payload.primary.id, 'b');
+});
+
+test('a pinned window can omit the aggregate chips of the other tasks', () => {
+  const a = createTaskRecord(fakeAgent('a'), 1000);
+  applyTaskEvent(a, event('turn/start', 1, 1000, { turn: 1 }), 1000);
+  applyTaskEvent(a, event('turn/end', 2, 1500, { reason: { kind: 'completed' } }), 1500);
+  const b = createTaskRecord(fakeAgent('b'), 1000);
+  applyTaskEvent(b, event('turn/start', 1, 2000, { turn: 1 }), 2000);
+  const records = new Map([['a', a], ['b', b]]);
+
+  const follow = buildOverlayState({ records, focusId: 'a', lang: 'zh', now: 3000 });
+  assert.ok(follow.otherChips.length > 0);
+  assert.ok(follow.otherRunningCount > 0);
+
+  const pinned = buildOverlayState({ records, focusId: 'a', lang: 'zh', now: 3000, showOthers: false });
+  assert.equal(pinned.primary.id, 'a');
+  assert.equal(pinned.primary.state, 'completed');
+  assert.deepEqual(pinned.otherChips, []);
+  assert.equal(pinned.otherRunningCount, 0);
+  assert.deepEqual(pinned.otherAttention, { approval: 0, answer: 0, error: 0, ended: 0, completed: 0, running: 0 });
+});
+
+test('list view shows only selected sessions, orders them by attention, caps rows and allows explicit subagents', () => {
+  const a = createTaskRecord(fakeAgent('a'), 1000);
+  applyTaskEvent(a, event('turn/start', 1, 1000, { turn: 1 }), 3000);
+  const b = createTaskRecord(fakeAgent('b'), 1000);
+  applyTaskEvent(b, event('turn/start', 1, 1000, { turn: 1 }), 1000);
+  applyTaskEvent(b, event('turn/end', 2, 1500, { reason: { kind: 'completed' } }), 1500);
+  const c = createTaskRecord(fakeAgent('c'), 1000);
+  applyTaskEvent(c, event('turn/start', 1, 1000, { turn: 1 }), 1000);
+  applyTaskEvent(c, event('turn/end', 2, 2000, { turn: 1, reason: { kind: 'error', error: { message: 'boom' } } }), 2000);
+  const d = createTaskRecord(fakeAgent('d'), 1000);
+  applyTaskEvent(d, event('turn/start', 1, 1000, { turn: 1 }), 2000);
+  const child = createTaskRecord(fakeAgent('child', { header: { origin: 'subagent', delegationDepth: 1 } }), 1000);
+  applyTaskEvent(child, event('turn/start', 1, 1000, { turn: 1 }), 1000);
+  const records = new Map([['a', a], ['b', b], ['c', c], ['d', d], ['child', child]]);
+
+  const all = buildListState({ records, selectedIds: ['a', 'b', 'c', 'd'], lang: 'zh', now: 5000, maxItems: 10 });
+  assert.equal(all.view, 'list');
+  assert.deepEqual(all.items.map(item => item.id), ['c', 'a', 'd', 'b']);
+  assert.equal(all.items[0].state, 'error');
+  assert.equal(all.primary.id, 'c');
+  assert.deepEqual(all.otherChips, []);
+  assert.equal(all.moreText, '');
+  assert.ok(!all.items.some(item => item.id === 'child'));
+
+  const capped = buildListState({ records, selectedIds: ['a', 'b', 'c', 'd'], lang: 'zh', now: 5000, maxItems: 3 });
+  assert.equal(capped.items.length, 3);
+  assert.match(capped.moreText, /另有 1 个任务/);
+  assert.equal(capped.primary.id, 'c');
+
+  const picked = buildListState({ records, selectedIds: ['b', 'd'], lang: 'zh', now: 5000, maxItems: 10 });
+  assert.deepEqual(picked.items.map(item => item.id), ['d', 'b']);
+
+  const noSelection = buildListState({
+    records,
+    selectedIds: [],
+    lang: 'zh',
+    now: 5000,
+    emptyTitle: '还没有选中的任务',
+    emptyHint: '去标题栏选择',
+  });
+  assert.deepEqual(noSelection.items, []);
+  assert.equal(noSelection.primary, null);
+  assert.equal(noSelection.primaryId, null);
+  assert.equal(noSelection.moreText, '');
+  assert.equal(noSelection.labels.emptyTitle, '还没有选中的任务');
+  assert.equal(noSelection.labels.emptyHint, '去标题栏选择');
+
+  // A subagent can still be shown when selected explicitly.
+  const withChild = buildListState({ records, selectedIds: ['child', 'a'], lang: 'zh', now: 5000, maxItems: 10 });
+  assert.ok(withChild.items.some(item => item.id === 'child'));
+  assert.ok(withChild.items.some(item => item.id === 'a'));
+
+  // Omitting selectedIds keeps the legacy "all tasks" behaviour (null = all).
+  const legacyAll = buildListState({ records, lang: 'zh', now: 5000, maxItems: 10 });
+  assert.equal(legacyAll.items.length, 4);
+  assert.ok(!legacyAll.items.some(item => item.id === 'child'));
+
+  const empty = buildListState({ records: new Map(), selectedIds: [], lang: 'en', now: 5000 });
+  assert.deepEqual(empty.items, []);
+  assert.equal(empty.primary, null);
+  assert.equal(empty.moreText, '');
 });
 
 test('subagent sessions stay out of the task count but can be focused explicitly', () => {

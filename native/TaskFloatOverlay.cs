@@ -25,6 +25,9 @@ namespace DshTaskFloat
         [DataMember(Name = "otherChips")] public ChipView[] OtherChips;
         [DataMember(Name = "labels")] public OverlayLabels Labels;
         [DataMember(Name = "primary")] public TaskView Primary;
+        [DataMember(Name = "view")] public string View;
+        [DataMember(Name = "items")] public TaskView[] Items;
+        [DataMember(Name = "moreText")] public string MoreText;
     }
 
     [DataContract]
@@ -87,6 +90,13 @@ namespace DshTaskFloat
         [DataMember(Name = "x")] public int X;
         [DataMember(Name = "y")] public int Y;
         [DataMember(Name = "collapsed")] public bool Collapsed;
+        [DataMember(Name = "scale")] public double Scale;
+        [DataMember(Name = "width")] public int Width;
+        [DataMember(Name = "height")] public int Height;
+        [DataMember(Name = "workX")] public int WorkX;
+        [DataMember(Name = "workY")] public int WorkY;
+        [DataMember(Name = "workW")] public int WorkW;
+        [DataMember(Name = "workH")] public int WorkH;
     }
 
     public sealed class OverlayForm : Form
@@ -189,8 +199,9 @@ namespace DshTaskFloat
         private readonly Font fontStatus;
         private readonly Font fontPhase;
         private readonly Font fontMeta;
-        private readonly Font fontPreview;
-        private readonly Font fontCount;
+    private readonly Font fontPreview;
+    private readonly Font fontCount;
+    private readonly Font fontRowTitle;
         private readonly DateTime startedUtc = DateTime.UtcNow;
         private readonly float expandedTaskHeight;
         private readonly float expandedEmptyHeight;
@@ -243,6 +254,7 @@ namespace DshTaskFloat
             fontMeta = MakeFont(10.8f, FontStyle.Regular);
             fontPreview = MakeFont(11.4f, FontStyle.Regular);
             fontCount = MakeFont(10.5f, FontStyle.Bold);
+            fontRowTitle = MakeFont(12.5f, FontStyle.Bold);
 
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -409,11 +421,22 @@ namespace DshTaskFloat
         {
             if (readySignaled) return;
             readySignaled = true;
+            Rectangle workArea = WorkingAreaFor(Bounds);
             WriteControl(new ControlMessage
             {
                 Type = "ready",
                 Pid = Process.GetCurrentProcess().Id,
                 Hwnd = IsHandleCreated ? Handle.ToInt64() : 0,
+                X = Left,
+                Y = Top,
+                Width = Width,
+                Height = Height,
+                Collapsed = collapsed,
+                Scale = scale,
+                WorkX = workArea.X,
+                WorkY = workArea.Y,
+                WorkW = workArea.Width,
+                WorkH = workArea.Height,
             });
         }
 
@@ -447,9 +470,18 @@ namespace DshTaskFloat
 
         private bool NeedsProgressAnimation()
         {
-            return !collapsed
-                && state != null
-                && state.Primary != null
+            if (collapsed || state == null) return false;
+            if (state.View == "list")
+            {
+                if (state.Items == null) return false;
+                for (int i = 0; i < state.Items.Length; i++)
+                {
+                    TaskView item = state.Items[i];
+                    if (item != null && item.State == "running" && item.Percent < 0) return true;
+                }
+                return false;
+            }
+            return state.Primary != null
                 && state.Primary.State == "running"
                 && state.Primary.Percent < 0;
         }
@@ -696,7 +728,16 @@ namespace DshTaskFloat
         private float DesiredHeight()
         {
             if (collapsed) return collapsedHeight;
-            if (state == null || state.Primary == null) return expandedEmptyHeight;
+            if (state == null) return expandedEmptyHeight;
+            if (state.View == "list")
+            {
+                int count = state.Items == null ? 0 : state.Items.Length;
+                if (count == 0) return expandedEmptyHeight;
+                float height = S(40f) + count * S(56f) + S(8f);
+                if (!string.IsNullOrEmpty(state.MoreText)) height += S(22f);
+                return height;
+            }
+            if (state.Primary == null) return expandedEmptyHeight;
             return expandedTaskHeight;
         }
 
@@ -1035,6 +1076,11 @@ namespace DshTaskFloat
         {
             OverlayLabels labels = state.Labels ?? new OverlayLabels();
             DrawHeaderChrome(g);
+            if (state.View == "list")
+            {
+                PaintList(g, labels);
+                return;
+            }
             if (state.Primary == null)
             {
                 DrawRow(g, labels.EmptyTitle, fontEmptyTitle, ColText, S(18f), S(43f), Width - S(36f), S(32f), StringAlignment.Center);
@@ -1076,6 +1122,65 @@ namespace DshTaskFloat
             {
                 DrawRow(g, labels.FooterHint, fontMeta, ColMuted, pad, S(126f), Width - pad * 2f, S(23f), StringAlignment.Near);
             }
+        }
+
+        private void PaintList(Graphics g, OverlayLabels labels)
+        {
+            TaskView[] items = state.Items ?? new TaskView[0];
+            if (items.Length == 0)
+            {
+                DrawRow(g, labels.EmptyTitle, fontEmptyTitle, ColText, S(18f), S(43f), Width - S(36f), S(32f), StringAlignment.Center);
+                DrawRow(g, labels.EmptyHint, fontPhase, ColSub, S(24f), S(77f), Width - S(48f), S(24f), StringAlignment.Center);
+                return;
+            }
+            float pad = S(14f);
+            float pitch = S(56f);
+            float y = S(40f);
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (items[i] != null) DrawListRow(g, items[i], pad, y, Width - pad * 2f, pitch - S(6f));
+                y += pitch;
+            }
+            if (!string.IsNullOrEmpty(state.MoreText))
+            {
+                DrawRow(g, state.MoreText, fontMeta, ColMuted, pad, y, Width - pad * 2f, S(20f), StringAlignment.Center);
+            }
+        }
+
+        private void DrawListRow(Graphics g, TaskView task, float x, float y, float width, float height)
+        {
+            Color color = ForTask(task);
+            RectangleF rect = new RectangleF(x, y, width, height);
+            using (SolidBrush bg = new SolidBrush(ColBgLift))
+            using (Pen border = new Pen(ColBorderSoft, S(1f)))
+            {
+                FillRound(g, bg, rect, S(8f));
+                DrawRound(g, border, rect, S(8f));
+            }
+            float dot = S(7f);
+            float dotX = x + S(10f);
+            float titleX = dotX + dot + S(8f);
+            float rightPad = S(10f);
+            string elapsed = task.ElapsedText ?? string.Empty;
+            float elapsedW = Math.Min(S(96f), Math.Max(S(34f), MeasureText(g, elapsed, fontMeta) + S(4f)));
+            using (SolidBrush dotBrush = new SolidBrush(color))
+            {
+                g.FillEllipse(dotBrush, dotX, y + S(11f), dot, dot);
+            }
+            DrawRow(g, task.Title ?? string.Empty, fontRowTitle, ColText, titleX, y + S(3f),
+                width - (titleX - x) - elapsedW - rightPad - S(6f), S(21f), StringAlignment.Near);
+            DrawRow(g, elapsed, fontMeta, ColMuted, x + width - rightPad - elapsedW, y + S(3f),
+                elapsedW, S(21f), StringAlignment.Far);
+            string status = string.IsNullOrEmpty(task.StatusLabel) ? (task.State ?? string.Empty) : task.StatusLabel;
+            string phase = task.PhaseText ?? string.Empty;
+            string left = string.IsNullOrEmpty(phase) ? status : status + " · " + phase;
+            string right = task.MetaRight ?? string.Empty;
+            float rightW = Math.Min(S(138f), Math.Max(S(40f), MeasureText(g, right, fontMeta) + S(4f)));
+            DrawRow(g, left, fontMeta, color, titleX, y + S(24f),
+                width - (titleX - x) - rightW - rightPad - S(6f), S(16f), StringAlignment.Near);
+            DrawRow(g, right, fontMeta, ColMuted, x + width - rightPad - rightW, y + S(24f),
+                rightW, S(16f), StringAlignment.Far);
+            DrawProgressBar(g, task, color, titleX, y + height - S(9f), width - (titleX - x) - rightPad, S(4f));
         }
 
         private void PaintCollapsed(Graphics g)
@@ -1349,8 +1454,9 @@ namespace DshTaskFloat
                 fontStatus.Dispose();
                 fontPhase.Dispose();
                 fontMeta.Dispose();
-                fontPreview.Dispose();
-                fontCount.Dispose();
+            fontPreview.Dispose();
+            fontCount.Dispose();
+            fontRowTitle.Dispose();
             }
             base.Dispose(disposing);
         }

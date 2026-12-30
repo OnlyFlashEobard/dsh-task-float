@@ -39,7 +39,11 @@ function fakeSpawner(plan) {
       children.push({ child, args });
       const step = plan[calls - 1];
       if (step === 'ready') {
-        child.stdout.write(`${JSON.stringify({ type: 'ready', pid: child.pid, hwnd: 1234 })}\n`);
+        child.stdout.write(`${JSON.stringify({
+          type: 'ready', pid: child.pid, hwnd: 1234,
+          x: 11, y: 22, width: 440, height: 166, scale: 1.25, collapsed: false,
+          workX: 0, workY: 0, workW: 1440, workH: 852,
+        })}\n`);
       } else if (step === 'error') {
         child.stdout.write(`${JSON.stringify({ type: 'error', message: 'simulated launch error' })}\n`);
       }
@@ -116,6 +120,14 @@ test('stdout handshake timeout, retry, window prefs, runtime crash, and retry ag
   assert.equal(supervisor.isRunning(), true);
   assert.equal(supervisor.getFault(), null);
   assert.equal(children.length, 2);
+  // A newer helper reports the screen geometry the host uses for placement.
+  assert.deepEqual(result.workArea, { x: 0, y: 0, width: 1440, height: 852 });
+  assert.equal(result.scale, 1.25);
+  assert.equal(result.width, 440);
+  assert.equal(result.height, 166);
+  assert.equal(result.x, 11);
+  assert.equal(result.y, 22);
+  assert.equal(result.collapsed, false);
   assert.equal(supervisor.writeState({ ...payload(), updatedAt: 2 }), true);
   assert.equal(JSON.parse(fs.readFileSync(children[1].args[0], 'utf8')).updatedAt, 2);
 
